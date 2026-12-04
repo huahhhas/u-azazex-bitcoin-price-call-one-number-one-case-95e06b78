@@ -18,16 +18,44 @@ FORECAST = (
 )
 
 
+MAX_CHARS = 280
+REQUIRED_TIME_MARKERS = ("21:00 WIB", "5 Dec 2026")
+
+
+def validate_forecast(text):
+    """Check the forecast before it is written.
+
+    The gate requires 1-280 non-blank UTF-8 characters, and the judge
+    needs one specific price plus the target hour, so a forecast that
+    lacks any of those is rejected here instead of failing remotely.
+    """
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("forecast must not be empty")
+    if len(text) > MAX_CHARS:
+        raise ValueError(f"forecast is {len(text)} chars, over {MAX_CHARS}")
+    if "$" not in text:
+        raise ValueError("forecast must name a specific price with '$'")
+    missing = [m for m in REQUIRED_TIME_MARKERS if m not in text]
+    if missing:
+        raise ValueError(f"forecast is missing time marker(s): {missing}")
+    return text
+
+
 def main():
-    text = FORECAST
-    assert text.strip(), "forecast must not be empty"
-    assert len(text) <= 280, f"forecast is {len(text)} chars, over 280"
+    text = validate_forecast(FORECAST)
     out = os.environ.get("OUTPUT_PATH", "/output/entry.txt")
     parent = os.path.dirname(out)
     if parent:
         os.makedirs(parent, exist_ok=True)
     with open(out, "w", encoding="utf-8", newline="") as f:
         f.write(text)
+    # Write-back verification: confirm the file on disk holds exactly
+    # the validated forecast, so a truncated or mangled write is caught
+    # here instead of failing the sealed gate remotely.
+    with open(out, "r", encoding="utf-8", newline="") as f:
+        written = f.read()
+    if written != text:
+        raise ValueError("write-back mismatch: entry.txt differs from forecast")
 
 
 if __name__ == "__main__":
